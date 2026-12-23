@@ -1206,7 +1206,13 @@ function movePlayer(dt) {
   if (S.riding && moved > 0) { S.fuel = Math.max(0, S.fuel - moved / 100 * v.burn); if (S.fuel <= 0) { S.riding = false; dismountHere(); toast('Out of fuel! Walk to the petrol pump (the vehicle stays here).'); } }
   player.bob += moved * (S.riding ? 0.6 : 2.2); AU.mv = moved / Math.max(dt, 0.001);
 }
-function dismountHere() { S.parked = { x: player.pos.x, z: player.pos.z, r: player.yaw + Math.PI }; dirty.parked = true; }
+function freeSpot(x, z) {
+  const ok = (a, b) => isFree(a - 1, a + 1, b - 1, b + 1, 0.3);
+  if (ok(x, z)) return [x, z];
+  for (let r = 1.5; r <= 40; r += 1.5) for (let k = 0; k < 16; k++) { const an = k * Math.PI / 8, a = x + Math.cos(an) * r, b = z + Math.sin(an) * r; if (ok(a, b)) return [a, b]; }
+  return [x, z];
+}
+function dismountHere() { const f = freeSpot(player.pos.x, player.pos.z); S.parked = { x: f[0], z: f[1], r: player.yaw + Math.PI }; dirty.parked = true; }
 function toggleRide() {
   if (S.riding) { S.riding = false; dismountHere(); toast('Parked your ' + veh().name.toLowerCase() + '.'); return; }
   let d = Math.hypot(player.pos.x - S.parked.x, player.pos.z - S.parked.z), gi = -1;
@@ -1218,6 +1224,8 @@ function toggleRide() {
 }
 const garageMeshes = []; let parkedMesh = null; const rig = new THREE.Group(); camera.add(rig);
 function placeParked() {
+  if (!S.riding && S.parked && !isFree(S.parked.x - 1, S.parked.x + 1, S.parked.z - 1, S.parked.z + 1, 0.3)) { const f = freeSpot(S.parked.x, S.parked.z); S.parked.x = f[0]; S.parked.z = f[1]; }
+  (S.garage || []).forEach(g => { if (!isFree(g.x - 1, g.x + 1, g.z - 1, g.z + 1, 0.3)) { const f = freeSpot(g.x, g.z); g.x = f[0]; g.z = f[1]; } });
   if (parkedMesh) { scene.remove(parkedMesh); parkedMesh = null; }
   clearGroup(rig);
   if (S.riding) {
