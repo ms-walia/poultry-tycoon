@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><meta name="theme-color" content="#2e7d32"><meta name="apple-mobile-web-app-title" content="Poultry Tycoon"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Poultry Tycoon: Farm Life (first person)</title>
 <style>
   :root{--bg:#fff8ee;--ink:#3b2a1a;--accent:#e8821a;--accent2:#c25e00;--good:#2e7d32;--bad:#c62828;--card:rgba(255,248,238,.95)}
@@ -135,9 +135,9 @@ const C = {
   autoFeedCost: 40000, autoWaterCost: 20000, autoLightCost: 10000, lightRate: 4, elecBase: 300, elecFans: 200, elecDue: 10, lateFee: 0.1, limeCost: 150, limeKg: 5, gritKg: 5, gritCost: 125, limeDays: 7, fansCost: 25000, skillCost: 3000,
 };
 const VEH = [
-  { id: 'scooter', name: 'Scooter',      price: 0,      tank: 6,  burn: 0.5, speed: 11, cap: 0,    value: 0 },
-  { id: 'car',     name: 'Small car',    price: 150000, tank: 25, burn: 1.2, speed: 15, cap: 2000, value: 100000 },
-  { id: 'pickup',  name: 'Pickup truck', price: 400000, tank: 40, burn: 2.0, speed: 14, cap: 6000, value: 280000 },
+  { id: 'scooter', name: 'Scooter',      price: 0,      tank: 6,  burn: 0.06, speed: 11, cap: 0,    value: 0 },
+  { id: 'car',     name: 'Small car',    price: 150000, tank: 25, burn: 0.12, speed: 15, cap: 2000, value: 100000 },
+  { id: 'pickup',  name: 'Pickup truck', price: 400000, tank: 40, burn: 0.2, speed: 14, cap: 6000, value: 280000 },
 ];
 const HOMES = [
   { name: 'Small hut',    w: 6,  d: 5,  h: 2.8, price: 0,      value: 0 },
@@ -2018,6 +2018,53 @@ function updateHints() {
   hintEls.forEach((el, i) => el.classList.toggle('show', on && d < [30, 22, 14][i]));
 }
 let last = performance.now(), hudDt = 0, saveT = 0, simT = 0;
+
+// ---- road guide arrows (animated chevrons along roads to the current goal)
+const GUIDE = { cols: 0, rows: 0, cost: null, goal: null, pts: null, t: 0, lastX: 1e9, lastZ: 1e9, mesh: null, N: 32 };
+(function () {
+  const sh = new THREE.Shape(); sh.moveTo(0, 1.2); sh.lineTo(1.1, 0); sh.lineTo(1.1, -0.55); sh.lineTo(0, 0.45); sh.lineTo(-1.1, -0.55); sh.lineTo(-1.1, 0); sh.closePath();
+  const g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2);
+  const m = new THREE.MeshBasicMaterial({ color: 0xffd600, transparent: true, opacity: 0.92, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, side: THREE.DoubleSide });
+  GUIDE.mesh = new THREE.InstancedMesh(g, m, GUIDE.N); GUIDE.mesh.frustumCulled = false; GUIDE.mesh.visible = false; GUIDE.mesh.renderOrder = 5; scene.add(GUIDE.mesh);
+})();
+function guideGrid() {
+  if (GUIDE.cost) return; const C2 = 2; GUIDE.cols = Math.ceil((BIG.x1 - BIG.x0) / C2); GUIDE.rows = Math.ceil((BIG.z1 - BIG.z0) / C2); const c = new Float32Array(GUIDE.cols * GUIDE.rows).fill(3);
+  const each = (x0, x1, z0, z1, fn) => { for (let gz = Math.max(0, Math.floor((z0 - BIG.z0) / C2)); gz <= Math.min(GUIDE.rows - 1, Math.floor((z1 - BIG.z0) / C2)); gz++) for (let gx = Math.max(0, Math.floor((x0 - BIG.x0) / C2)); gx <= Math.min(GUIDE.cols - 1, Math.floor((x1 - BIG.x0) / C2)); gx++) fn(gz * GUIDE.cols + gx); };
+  OCC.forEach(o => { const r = o.x0 !== undefined ? o : { x0: o[0], x1: o[1], z0: o[2], z1: o[3] }; each(r.x0, r.x1, r.z0, r.z1, i => { c[i] = 0; }); });
+  ROADS.forEach(r => each(r.x0 + 0.5, r.x1 - 0.5, r.z0 + 0.5, r.z1 - 0.5, i => { c[i] = 1; }));
+  GUIDE.cost = c;
+}
+function guidePath(sx, sz, gx_, gz_) {
+  guideGrid(); const C2 = 2, W_ = GUIDE.cols, H_ = GUIDE.rows, cost = GUIDE.cost;
+  const cell = (x, z) => [Math.max(0, Math.min(W_ - 1, Math.floor((x - BIG.x0) / C2))), Math.max(0, Math.min(H_ - 1, Math.floor((z - BIG.z0) / C2)))];
+  const [sx0, sz0] = cell(sx, sz), [tx, tz] = cell(gx_, gz_), n = W_ * H_, g = new Float32Array(n).fill(1e9), prev = new Int32Array(n).fill(-1), done = new Uint8Array(n);
+  const heap = []; const push = (k, i) => { heap.push([k, i]); let a = heap.length - 1; while (a > 0) { const b = (a - 1) >> 1; if (heap[b][0] <= heap[a][0]) break; [heap[a], heap[b]] = [heap[b], heap[a]]; a = b; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let a = 0; for (;;) { let l = 2 * a + 1, r = l + 1, m = a; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === a) break; [heap[a], heap[m]] = [heap[m], heap[a]]; a = m; } } return top; };
+  const open = (x, z) => { const i = z * W_ + x; if (Math.hypot(x - tx, z - tz) < 3 || Math.hypot(x - sx0, z - sz0) < 3) return 2; return cost[i] || 0; };
+  const si = sz0 * W_ + sx0, ti = tz * W_ + tx; g[si] = 0; push(0, si);
+  while (heap.length) { const [, i] = pop(); if (done[i]) continue; done[i] = 1; if (i === ti) break; const x = i % W_, z = (i / W_) | 0;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dz) continue; const nx = x + dx, nz = z + dz; if (nx < 0 || nz < 0 || nx >= W_ || nz >= H_) continue; const c = open(nx, nz); if (!c) continue; if (dx && dz && (!open(x + dx, z) || !open(x, z + dz))) continue; const j = nz * W_ + nx, ng = g[i] + c * (dx && dz ? 1.414 : 1); if (ng < g[j]) { g[j] = ng; prev[j] = i; push(ng + Math.hypot(nx - tx, nz - tz), j); } } }
+  if (!done[ti]) return null; const out = []; for (let i = ti; i !== -1; i = prev[i]) out.push([BIG.x0 + (i % W_ + 0.5) * C2, BIG.z0 + (((i / W_) | 0) + 0.5) * C2]); out.reverse();
+  for (let k = 0; k < 2; k++) for (let i = 1; i < out.length - 1; i++) out[i] = [(out[i - 1][0] + out[i][0] * 2 + out[i + 1][0]) / 4, (out[i - 1][1] + out[i][1] * 2 + out[i + 1][1]) / 4];
+  out.push([gx_, gz_]); return out;
+}
+const _gm = new THREE.Object3D();
+function updateGuide(dt, on) {
+  const M = GUIDE.mesh; const goal = on ? goalPlaceId() : null, pl = goal && PLACES.find(q => q.id === goal);
+  if (!pl || (S.stage >= 6 && !S.flock) && false) { M.visible = false; return; }
+  const px = player.pos.x, pz = player.pos.z, dist = Math.hypot(pl.x - px, pl.z - pz);
+  if (dist < 7 || Math.abs(px) > 140 || pz > 60 || pz < -152 || plY > 0.5) { M.visible = false; return; }
+  GUIDE.t -= dt; if (goal !== GUIDE.goal || GUIDE.t <= 0 || !GUIDE.pts) { if (goal !== GUIDE.goal || Math.hypot(px - GUIDE.lastX, pz - GUIDE.lastZ) > 1.5 || !GUIDE.pts) { GUIDE.pts = guidePath(px, pz, pl.x, pl.z); GUIDE.lastX = px; GUIDE.lastZ = pz; } GUIDE.goal = goal; GUIDE.t = 0.3; }
+  const P = GUIDE.pts; if (!P || P.length < 2) { M.visible = false; return; }
+  let bi = 0, bd = 1e9; for (let i = 0; i < P.length; i++) { const d = Math.hypot(P[i][0] - px, P[i][1] - pz); if (d < bd) { bd = d; bi = i; } }
+  const line = [[px, pz]]; for (let i = bi + (bd < 2.5 ? 1 : 0); i < P.length; i++) line.push(P[i]); if (line.length < 2) { M.visible = false; return; }
+  const cum = [0]; for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+  const total = cum[cum.length - 1], off = (simT * 5) % 3; let seg = 0, shown = 0;
+  for (let k = 0; k < GUIDE.N; k++) { const sd = 3 + k * 3 + off; if (sd > total - 3 || sd > 3 + (GUIDE.N - 1) * 3) { _gm.scale.setScalar(0.0001); _gm.position.set(0, -50, 0); } else { while (seg < line.length - 2 && cum[seg + 1] < sd) seg++; const a = line[seg], b = line[seg + 1], len = Math.max(1e-6, cum[seg + 1] - cum[seg]), u = Math.min(1, Math.max(0, (sd - cum[seg]) / len)), dx = b[0] - a[0], dz = b[1] - a[1];
+      const x = a[0] + dx * u, z = a[1] + dz * u, fade = Math.min(1, (sd - 3) / 5) * Math.min(1, (total - sd) / 6) * Math.max(0.35, 1 - sd / 110); _gm.position.set(x, 0.11, z); _gm.rotation.set(0, Math.atan2(-dx, -dz), 0); _gm.scale.setScalar(0.45 + 0.4 * Math.max(0, fade)); shown++; }
+    _gm.updateMatrix(); M.setMatrixAt(k, _gm.matrix); }
+  M.instanceMatrix.needsUpdate = true; M.material.opacity = 0.75 + 0.2 * Math.sin(simT * 5); M.visible = shown > 0;
+}
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; simT += dt;
@@ -2030,6 +2077,7 @@ function frame(now) {
     for (let i = S.deliveries.length - 1; i >= 0; i--) { const d = S.deliveries[i]; if (S.day > d.day || (S.day === d.day && S.time >= d.hour)) { S.deliveries.splice(i, 1); applyDelivery(d, true); } }
     movePlayer(dt); saveT += dt; if (saveT > 8) { saveT = 0; save(); }
   }
+  updateGuide(dt, started && !menuOpen && !cutscene && !S.over && playing);
   tickAudio(dt, playing); if (!playing) AU.mv = 0;
   if (demo) demo.update(dt); updateKVTractors(dt);
   if (started && S.stage >= 1 && !cutscene) { const inb = Math.abs(player.pos.x - KV.cx) < KV.w / 2 - 0.6 && Math.abs(player.pos.z - KV.cz) < KV.d / 2 - 0.6; if (inb && !kvIn && !menuOpen && !demo && isOpen('kvk') && lockOk()) { kvIn = true; menuKVK(); } if (!inb) kvIn = false; }
@@ -2100,7 +2148,7 @@ function tickAudio(dt, playing) {
 }
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button'); if (b) { auInit(); SFX.click(); } });
 addEventListener('keydown', () => auInit(), { once: true });
-$('pName').onclick = e => { e.stopPropagation(); const n = prompt('Name your farm (shown on the farm gate):', S.farmName || ''); if (n !== null) { S.farmName = n.trim().slice(0, 22); dirty.farm = true; save(); } };
+$('pName').onclick = e => { e.stopPropagation(); if (document.getElementById('nameModal')) return; const m = document.createElement('div'); m.id = 'nameModal'; m.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;font-family:system-ui,Arial'; m.innerHTML = '<div style="background:#fffaf0;border-radius:14px;padding:18px;width:min(92vw,360px);box-shadow:0 8px 30px rgba(0,0,0,.4)"><div style="font-weight:700;font-size:18px;margin-bottom:6px">Name your farm</div><div style="font-size:13px;color:#555;margin-bottom:10px">Shown on the farm gate and your house sign.</div><input id="nameIn" maxlength="22" style="width:100%;box-sizing:border-box;font-size:18px;padding:10px;border:2px solid #e65100;border-radius:8px" placeholder="e.g. Ahluwalia Poultry Farm"><div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end"><button id="nameCancel" style="padding:10px 14px;border-radius:8px;border:1px solid #bbb;background:#fff;font-size:15px">Cancel</button><button id="nameSave" style="padding:10px 16px;border-radius:8px;border:0;background:#e65100;color:#fff;font-weight:700;font-size:15px">Save</button></div></div>'; document.body.appendChild(m); const inp = m.querySelector('#nameIn'); inp.value = S.farmName || ''; ['keydown', 'keyup', 'keypress'].forEach(t => inp.addEventListener(t, ev => { ev.stopPropagation(); if (t === 'keydown' && ev.key === 'Enter') m.querySelector('#nameSave').click(); if (t === 'keydown' && ev.key === 'Escape') m.querySelector('#nameCancel').click(); })); const close = () => m.remove(); m.querySelector('#nameCancel').onclick = close; m.querySelector('#nameSave').onclick = () => { S.farmName = inp.value.trim().slice(0, 22); dirty.farm = true; save(); close(); toast(S.farmName ? 'Farm name saved: ' + S.farmName : 'Farm name cleared.'); }; m.addEventListener('click', ev => { if (ev.target === m) close(); }); setTimeout(() => inp.focus(), 50); };
 $('pSnd').onclick = e => { e.stopPropagation(); auInit(); auSetOn(!AU.on); };
 $('snd').onclick = e => { e.stopPropagation(); auInit(); auSetOn(!AU.on); };
 auSetOn(AU.on);
@@ -2151,5 +2199,10 @@ requestAnimationFrame(frame);
 <div id="rotateMsg"><div class="ph">📱</div><div style="margin-top:14px">Please rotate your phone or iPad to landscape to play</div></div>
 <script>(function(){function lock(){try{var el=document.documentElement;var go=function(){try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(function(){});}catch(e){}};if(!document.fullscreenElement&&el.requestFullscreen&&matchMedia('(pointer:coarse)').matches){el.requestFullscreen().then(go).catch(go);}else go();}catch(e){}}
 document.addEventListener('click',function(e){if(e.target&&e.target.closest&&e.target.closest('#pGo,#pRestore,#pLoad'))lock();},true);document.addEventListener('touchend',function(e){if(e.target&&e.target.closest&&e.target.closest('#pGo,#pRestore,#pLoad'))lock();},true);})();</script>
+<script>(function(){try{if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(function(){});}catch(e){}
+var sa=navigator.standalone||matchMedia('(display-mode: fullscreen)').matches||matchMedia('(display-mode: standalone)').matches;if(sa)return;var ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);var dp=null;
+function hint(t,btn){var row=document.getElementById('pGo');if(!row||!row.parentNode)return;var d=document.createElement('div');d.id='instHint';d.style.cssText='margin-top:10px;padding:8px 10px;background:#fff3e0;border:1px solid #ffb74d;border-radius:8px;font-size:13px;color:#4e342e;max-width:420px';d.innerHTML=t;if(btn){var b=document.createElement('button');b.textContent='Install app';b.style.cssText='margin-left:8px;padding:6px 10px;border-radius:6px;border:0;background:#e65100;color:#fff;font-weight:700';b.onclick=function(){if(dp){dp.prompt();dp=null;d.remove();}};d.appendChild(b);}row.parentNode.parentNode.insertBefore(d,row.parentNode.nextSibling);}
+if(ios&&/^https?:/.test(location.protocol)){document.addEventListener('DOMContentLoaded',function(){hint('📲 <b>Play full screen:</b> tap the Share button in Safari, then <b>Add to Home Screen</b>. It opens like an app with no Safari bars, in landscape.');});}
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();dp=e;hint('📲 Install Poultry Tycoon as an app: full screen, landscape.',true);});})();</script>
 </body>
 </html>
