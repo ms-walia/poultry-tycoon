@@ -224,8 +224,8 @@ const world = new THREE.Group(), farmGroup = new THREE.Group(), homeGroup = new 
 scene.add(world, farmGroup, homeGroup);
 const COL = [], COL_FARM = [], COL_HOME = [];          // collision boxes {x0,x1,z0,z1}
 const SHOPLIGHTS = [];
-const HOURS = { hatch: [7, 20], supply: [7, 21], label: [9, 19], kvk: [9, 18], bank: [9, 18], land: [9, 18], feed: [7, 22], vet: [8, 22], market: [7, 20], pump: [6, 22], cars: [9, 20] };
-const PLACE_NAME = { kvk: 'The KVK', bank: 'The bank', land: 'The land office', feed: 'The feed centre', vet: 'The vet clinic', market: 'The egg market', pump: 'The petrol pump', cars: 'The car mart' };
+const HOURS = { hatch: [7, 20], supply: [7, 21], label: [9, 19], kvk: [9, 18], bank: [9, 18], ahd: [9, 17], land: [9, 18], feed: [7, 22], vet: [8, 22], market: [7, 20], pump: [6, 22], cars: [9, 20] };
+const PLACE_NAME = { kvk: 'The KVK', bank: 'The bank', ahd: 'The Animal Husbandry Dept', land: 'The land office', feed: 'The feed centre', vet: 'The vet clinic', market: 'The egg market', pump: 'The petrol pump', cars: 'The car mart' };
 const isOpen = id => { const h = HOURS[id]; return !h || (S.time >= h[0] && S.time < h[1]); };
 const IA = [], IA_FARM = [], IA_HOME = [];             // interactables
 const npcs = [], farmNpcs = [];
