@@ -224,7 +224,7 @@ const world = new THREE.Group(), farmGroup = new THREE.Group(), homeGroup = new 
 scene.add(world, farmGroup, homeGroup);
 const COL = [], COL_FARM = [], COL_HOME = [];          // collision boxes {x0,x1,z0,z1}
 const SHOPLIGHTS = [];
-const HOURS = { hatch: [7, 20], supply: [7, 21], label: [9, 19], kvk: [9, 18], bank: [9, 18], ahd: [9, 17], land: [9, 18], feed: [7, 22], vet: [8, 22], market: [7, 20], pump: [6, 22], cars: [9, 20] };
+const HOURS = { hatch: [7, 20], supply: [7, 21], label: [9, 19], kvk: [9, 18], bank: [9, 18], ahd: [9, 18], land: [9, 18], feed: [7, 22], vet: [8, 22], market: [7, 20], pump: [6, 22], cars: [9, 20] };
 const PLACE_NAME = { kvk: 'The KVK', bank: 'The bank', ahd: 'The Animal Husbandry Dept', land: 'The land office', feed: 'The feed centre', vet: 'The vet clinic', market: 'The egg market', pump: 'The petrol pump', cars: 'The car mart' };
 const isOpen = id => { const h = HOURS[id]; return !h || (S.time >= h[0] && S.time < h[1]); };
 const IA = [], IA_FARM = [], IA_HOME = [];             // interactables
@@ -1622,6 +1622,7 @@ function menuOffice() {
 /* ================================ MAP ================================ */
 function goalPlaceId() {
   if (S.over) return null;
+  if (S.time >= 20) return 'home';
   if (S.stage === 0) return S.bankAsked ? 'kvk' : 'bank'; if (S.stage === 1) return S.ahd === 'papers' ? 'ahd' : 'bank'; if (S.stage === 2) return 'land'; if (S.stage === 3) return S.shedAsked && !S.skills.shed ? 'kvk' : 'farm'; if (S.stage === 4) return 'home'; if (S.stage === 5) return 'feed';
   const f = S.flock; if (!f) return 'feed';
   if (f.sick) return 'farm'; if (feedDaysLeft() < 3) return 'feed'; if (TASKS.some(t => f.age >= t.from && f.age <= t.to && !f.done.includes(t.name))) return 'farm';
@@ -1668,6 +1669,7 @@ function feedDaysLeft() { const f = S.flock; if (!f) return 99; const need = f.b
 function objective() {
   if (S.over) return ['Game over', ''];
   if (S.time >= DAY_END) return ['It is midnight: go home and sleep', 'Everyone is asleep. Your bed starts the next day.'];
+  if (S.time >= 20) return ['Night has fallen: go home and sleep', 'Follow the arrows home. Your bed starts the next day.'];
   const f = S.flock;
   switch (S.stage) {
     case 0: return S.bankAsked ? ['Go to the KVK in Gram Colony and get trained', 'Purple building. Press M for the map.'] : ['Go to the Kisan Bank and ask for a farm loan', 'Press M for the map. Bank is in Gram Colony.'];
