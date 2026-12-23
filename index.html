@@ -156,7 +156,7 @@ const hhmm = t => { const h = Math.floor(t) % 24, m = Math.floor((t % 1) * 60); 
 /* ================================ STATE ================================ */
 function newState() {
   return {
-    v: 2, stage: 0, bankAsked: false, cert: false, subsidy: null, cash: C.startCash, day: 1, time: 9, feedKg: 0, eggs: 0, cargo: 0, eggPrice: 12,
+    v: 2, stage: 0, bankAsked: false, ahd: 0, cert: false, subsidy: null, cash: C.startCash, day: 1, time: 9, feedKg: 0, eggs: 0, cargo: 0, eggPrice: 12,
     loan: null, autoWater: false, autoLights: false, lightsOn: false, lightArt: 0, curt: { n: 1, s: 1 }, therm: { h: 0, hot: 0, cold: 0 }, chore: null, carry: null, land: false, shed: { state: 'none', daysLeft: 0 }, ext: 0, autoFeed: false, fans: false, worker: false,
     skills: { plan: false, feed: false, bio: false }, lime: 0, limeUntil: 0, medStock: {}, debeakBooked: false, azo: { built: false, seed: 0, harv: -99 }, home: 0, veh: 'scooter', fuel: 6, parked: { x: 4.5, z: 26.2, r: 0 }, riding: false,
     flock: null, deliveries: [], log: ['You are a broke farmer with a dream. Your story starts at home.'], pos: null, over: null,
@@ -656,6 +656,8 @@ function buildVillage() {
   buildPlazas(); buildKVK();
   shop({ id: 'bank', name: 'KISAN BANK', cx: -37, cz: -49.5, f: 1, wall: 0xe8f5e9, roof: 0x2e7d32, signBg: '#1b5e20', npc: { shirt: 0xffffff, pants: 0x263238, hat: null }, mapColor: '#2e7d32', label: () => 'Talk to the bank manager', run: () => menuBank(),
     deco: (F, w, d, h) => { const v = box(2, 2.4, 0.3, 0x78909c, WX(F, w / 2 - 2), 1.2, WZ(F, -d / 2 + 0.4)); world.add(v); world.add(box(1.4, 0.4, 0.04, 0xffd54f, WX(F, w / 2 - 2), 1.6, WZ(F, -d / 2 + 0.58), { cast: false })); } });
+  shop({ id: 'ahd', name: 'ANIMAL HUSBANDRY DEPT', placeName: 'Animal Husbandry Dept', cx: -55, cz: -49.5, f: 1, wall: 0xf1f8e9, roof: 0x558b2f, signBg: '#33691e', npc: { shirt: 0xc5e1a5, pants: 0x33691e, hat: 'cap', hatColor: 0x558b2f }, mapColor: '#689f38', label: () => S.ahd === 'papers' && S.stage === 1 ? 'Animal Husbandry Dept: submit your papers' : 'Talk to the department officer', run: () => menuAhd(),
+    deco: (F, w, d, h) => { world.add(box(1.0, 0.7, 1.4, 0xfff8e1, WX(F, -w / 2 + 1.4), 0.35, WZ(F, -d / 2 + 1.0))); world.add(box(0.7, 0.5, 0.9, 0xffffff, WX(F, -w / 2 + 2.6), 0.25, WZ(F, -d / 2 + 1.0))); } });
   shop({ id: 'land', name: 'LAND RECORDS OFFICE', placeName: 'Land Office', cx: -70, cz: -30.5, f: -1, wall: 0xfff3e0, roof: 0x6d4c41, signBg: '#4e342e', npc: { shirt: 0xbcaaa4, pants: 0x4e342e, hat: 'cap', hatColor: 0x795548 }, mapColor: '#795548', label: () => 'Talk to the land officer', run: () => menuLand(),
     deco: (F, w, d, h) => { for (let i = 0; i < 4; i++) world.add(box(1.6, 0.3, 1.0, 0xfdd835 - i * 0x080800, WX(F, -w / 2 + 1.5 + i * 0.2), 0.35 + i * 0.3, WZ(F, -d / 2 + 0.9))); } });
   shop({ id: 'feed', name: 'FEED CENTRE', cx: 2, cz: -33.5, f: 1, wall: 0xfff8e1, roof: 0xef6c00, signBg: '#e65100', npc: { shirt: 0xfb8c00, pants: 0x4e342e, hat: 'cap', hatColor: 0xef6c00 }, mapColor: '#ef6c00', label: () => 'Feed centre: buy feed', run: () => menuFeed(),
@@ -1365,8 +1367,12 @@ function menuBankAdvice() {
 function menuBank() {
   if (S.stage === 0) return openMenu({ id: 'bank', title: '🏦 Kisan Bank', html: '<p>“Good morning! A poultry farm? Without any farming certificate the bank sees you as a high-risk borrower. This is the best I can offer today:”</p><div class="card"><b>' + rs(C.loanAmt) + '</b> loan at <b>28% a year</b><br>' + C.emiCount + ' instalments of <b>Rs 14,500</b><br><span class="small">You would repay Rs 3,48,000 in total. Miss three instalments and the bank takes your land.</span></div><p class="small">You have only ' + rs(S.cash) + ' in your pocket.</p>',
     buttons: [{ label: 'Take the loan anyway', disabled: true, why: 'You cannot afford Rs 14,500 every month. It would ruin you.' }, { label: S.bankAsked ? 'Where do I get that certificate?' : 'Ask about better options', keep: true, run: () => { S.bankAsked = true; menuBankAdvice(); } }, colBtn(), closeBtn] });
-  if (S.stage === 1 && !S.loan) return openMenu({ id: 'bank', title: '🏦 Kisan Bank', html: '<p>“Ah, you went to the KVK! With your training certificate you qualify for our farmer loan.”</p><div class="card"><b>' + rs(C.loanAmt) + '</b> loan<br>' + C.emiCount + ' instalments, one every 30 days, of just <b>' + rs(C.emi) + '</b><br><span class="good"><b>Government subsidy: ' + rs(C.loanAmt / 2) + '</b></span><br><span class="small">When your shed is built the government pays half of your loan for you. Missed instalments add a ' + rs(C.penalty) + ' penalty, and three misses mean the bank takes your farm.</span></div><p class="small">Compare: without the certificate it was Rs 14,500 a month and no subsidy.</p>',
-    buttons: [{ label: 'Take the loan', run: () => { S.cash += C.loanAmt; S.loan = { bal: C.emi * C.emiCount, left: C.emiCount, nextDue: S.day + 30, missed: 0 }; S.subsidy = 'pending'; S.stage = 2; say('Took a bank loan of ' + rs(C.loanAmt) + ' with a subsidy.'); toast('Loan sanctioned! Now visit the Land Records Office.'); } }, colBtn(), { label: 'Not now', ghost: true }] });
+  if (S.stage === 1 && !S.loan && S.ahd !== 'approved') {
+    if (S.ahd === 'papers') return openMenu({ id: 'bank', title: '🏦 Kisan Bank', html: '<p>“Your papers are with you. Take them and your KVK certificate to the <b>Animal Husbandry Department</b>. They approve the subsidy. Come back once they have stamped your file.”</p><p class="small">The Animal Husbandry Department is in Gram Colony, next to the bank. Press M for the map.</p>', buttons: [colBtn(), closeBtn] });
+    return openMenu({ id: 'bank', title: '🏦 Kisan Bank', html: '<p>“Ah, you went to the KVK! With your training certificate you can apply for our farmer loan. But the bank does not decide the subsidy. The <b>Animal Husbandry Department</b> approves it, and we only pass the money on. I will give you the application papers.”</p>', buttons: [{ label: 'Take the application papers', run: () => { S.ahd = 'papers'; say('Took the loan application papers from the bank.'); toast('Take the papers and your KVK certificate to the Animal Husbandry Department.'); } }, colBtn(), { label: 'Not now', ghost: true }] });
+  }
+  if (S.stage === 1 && !S.loan) return openMenu({ id: 'bank', title: '🏦 Kisan Bank', html: '<p>“The Animal Husbandry Department has approved your subsidy. Our part is only to pass it on. You qualify for the farmer loan.”</p><div class="card"><b>' + rs(C.loanAmt) + '</b> loan<br>' + C.emiCount + ' instalments, one every 30 days, of just <b>' + rs(C.emi) + '</b><br><span class="good"><b>Government subsidy: ' + rs(C.loanAmt / 2) + '</b></span><br><span class="small">When your shed is built the government pays half of your loan for you. Missed instalments add a ' + rs(C.penalty) + ' penalty, and three misses mean the bank takes your farm.</span></div><p class="small">Compare: without the certificate it was Rs 14,500 a month and no subsidy.</p>',
+    buttons: [{ label: 'Take the loan', run: () => { S.cash += C.loanAmt; S.loan = { bal: C.emi * C.emiCount, left: C.emiCount, nextDue: S.day + 30, missed: 0 }; S.subsidy = 'pending'; S.stage = 2; S.ahd = 'approved'; say('Took a bank loan of ' + rs(C.loanAmt) + ' with a subsidy.'); toast('Loan sanctioned! Now visit the Land Records Office.'); } }, colBtn(), { label: 'Not now', ghost: true }] });
   if (!S.loan) return openMenu({ id: 'bank', title: '🏦 Kisan Bank', html: '<p>“Your loan is fully repaid. You are a trusted customer!”</p>', buttons: [colBtn(), closeBtn] });
   const L = S.loan;
   openMenu({ id: 'bank', title: '🏦 Kisan Bank', html: '<div class="card">Outstanding: <b>' + rs(L.bal) + '</b><br>Instalments left: ' + L.left + ' of ' + rs(C.emi) + '<br>Next instalment due: day ' + L.nextDue + ' (in ' + Math.max(0, L.nextDue - S.day) + ' days)<br>' + (L.missed ? '<span class="bad">Missed instalments: ' + L.missed + ' of 3</span>' : '<span class="good">All payments on time</span>') + '</div>' + (S.subsidy === 'pending' ? '<div class="card"><span class="good">Subsidy of ' + rs(C.loanAmt / 2) + ' will be credited when your shed is finished.</span></div>' : S.subsidy === 'paid' ? '<div class="card"><span class="good">Subsidy of ' + rs(C.loanAmt / 2) + ' credited ✔</span></div>' : ''),
@@ -1407,6 +1413,13 @@ function payEmi(early) {
   const L = S.loan; if (!L || S.cash < C.emi) return false;
   S.cash -= C.emi; L.bal -= C.emi; L.left--; L.missed = 0; L.nextDue = (early ? L.nextDue : S.day) + 30; say('Paid instalment ' + rs(C.emi) + '.');
   if (L.left <= 0 || L.bal <= 0) { S.loan = null; say('Loan fully repaid! 🎉'); toast('Loan fully repaid!'); } return true;
+}
+function menuAhd() {
+  const head = '🐄 Animal Husbandry Department';
+  if (S.stage >= 2 || S.ahd === 'approved') return openMenu({ id: 'ahd', title: head, html: '<p>“Your subsidy is approved and on file. The money is passed to you through the bank when your shed is built. Nothing more to do here.”</p>', buttons: [closeBtn] });
+  if (S.stage === 0 || !S.cert) return openMenu({ id: 'ahd', title: head, html: '<p>“We approve subsidies for poultry farmers. First get your <b>training certificate from the KVK</b>, then the bank gives you the application papers. Come back with both.”</p>', buttons: [closeBtn] });
+  if (S.ahd !== 'papers') return openMenu({ id: 'ahd', title: head, html: '<p>“You have the KVK certificate, good. But we only process an application that comes through a bank. Ask the Kisan Bank for the application papers and come back.”</p>', buttons: [closeBtn] });
+  openMenu({ id: 'ahd', title: head, html: '<p>“Let me see... Bank application, KVK certificate, farm plan.”</p><div class="card">✔ Bank application papers<br>✔ KVK training certificate<br>✔ Poultry farm plan<br><span class="good"><b>Subsidy: ' + rs(C.loanAmt / 2) + ' (half of the loan)</b></span><br><span class="small">The department approves it. The bank only passes it on.</span></div>', buttons: [{ label: 'Submit papers for approval', run: () => { S.ahd = 'approved'; say('The Animal Husbandry Department approved the subsidy.'); toast('Subsidy approved! Go back to the Kisan Bank for your loan.'); } }, { label: 'Not now', ghost: true }] });
 }
 function menuLand() {
   if (S.stage < 2) return openMenu({ id: 'land', title: '📜 Land Records Office', html: '<p>“Bring a sanctioned loan and we can process your land papers.”</p>', buttons: [closeBtn] });
@@ -1604,7 +1617,7 @@ function menuOffice() {
 /* ================================ MAP ================================ */
 function goalPlaceId() {
   if (S.over) return null;
-  if (S.stage === 0) return S.bankAsked ? 'kvk' : 'bank'; if (S.stage === 1) return 'bank'; if (S.stage === 2) return 'land'; if (S.stage === 3) return 'farm'; if (S.stage === 4) return 'home'; if (S.stage === 5) return 'feed';
+  if (S.stage === 0) return S.bankAsked ? 'kvk' : 'bank'; if (S.stage === 1) return S.ahd === 'papers' ? 'ahd' : 'bank'; if (S.stage === 2) return 'land'; if (S.stage === 3) return 'farm'; if (S.stage === 4) return 'home'; if (S.stage === 5) return 'feed';
   const f = S.flock; if (!f) return 'feed';
   if (f.sick) return 'farm'; if (feedDaysLeft() < 3) return 'feed'; if (TASKS.some(t => f.age >= t.from && f.age <= t.to && !f.done.includes(t.name))) return 'farm';
   if (S.cargo >= 1) return 'market'; if (S.eggs >= 100) return 'farm';
@@ -1652,7 +1665,7 @@ function objective() {
   const f = S.flock;
   switch (S.stage) {
     case 0: return S.bankAsked ? ['Go to the KVK in Gram Colony and get trained', 'Purple building. Press M for the map.'] : ['Go to the Kisan Bank and ask for a farm loan', 'Press M for the map. Bank is in Gram Colony.'];
-    case 1: return ['Back to the Bank with your certificate', 'Now you qualify for the subsidised loan.'];
+    case 1: return S.ahd === 'approved' ? ['Back to the Bank for your loan', 'The Animal Husbandry Department approved your subsidy.'] : S.ahd === 'papers' ? ['Take your papers to the Animal Husbandry Department', 'Next to the bank in Gram Colony. They approve the subsidy.'] : ['Back to the Bank with your certificate', 'The bank gives you the application papers.'];
     case 2: return ['Visit the Land Records Office', 'Get your plot approved (' + rs(C.landFee) + ').'];
     case 3: return ['Go to your plot and talk to the contractor', 'The farm lane is just past the Feed Centre.'];
     case 4: return ['Sleep at home while the shed is built', S.shed.daysLeft + ' days left.' + (S.subsidy === 'pending' ? ' Subsidy arrives when done.' : '')];
