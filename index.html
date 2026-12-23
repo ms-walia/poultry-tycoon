@@ -1625,7 +1625,7 @@ function goalPlaceId() {
   if (S.stage === 0) return S.bankAsked ? 'kvk' : 'bank'; if (S.stage === 1) return S.ahd === 'papers' ? 'ahd' : 'bank'; if (S.stage === 2) return 'land'; if (S.stage === 3) return S.shedAsked && !S.skills.shed ? 'kvk' : 'farm'; if (S.stage === 4) return 'home'; if (S.stage === 5) return 'feed';
   const f = S.flock; if (!f) return 'feed';
   if (f.sick) return 'farm'; if (feedDaysLeft() < 3) return 'feed'; if (TASKS.some(t => f.age >= t.from && f.age <= t.to && !f.done.includes(t.name))) return 'farm';
-  const ot = objective()[0] || ''; if (/^Sell your eggs/.test(ot)) return 'market'; if (/^Sell eggs at the crate/.test(ot)) return 'farm';
+  const ot = objective()[0] || ''; if (/^Sell your eggs/.test(ot)) return 'market';
   if (/Instalment due/.test(ot)) return 'bank'; if (/^Your hens are old/.test(ot)) return 'hatch'; return null;
   return null;
 }
